@@ -1,0 +1,1138 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-view="all">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="OC / opencreator Agent 最新架构总览：HTTP IM、OC Agent、Fan Radar、Live Recap、Memory、部署与运维边界。">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=">
+  <title>OC Agent · 架构总览</title>
+  <style>
+    :root {
+      --page: #f4f7f5;
+      --surface: #ffffff;
+      --surface-2: #edf2ef;
+      --ink: #17211c;
+      --muted: #5d6b63;
+      --line: #d6ded9;
+      --line-strong: #aebcb4;
+      --brand: #0d7657;
+      --brand-dark: #123f33;
+      --blue: #2563eb;
+      --coral: #d9543f;
+      --amber: #d99000;
+      --violet: #7557c8;
+      --code: #e9efeb;
+      --shadow: 0 8px 24px rgba(26, 49, 38, .08);
+      --header-height: 64px;
+      --nav-width: 250px;
+    }
+
+    [data-theme="dark"] {
+      --page: #101512;
+      --surface: #171d19;
+      --surface-2: #202923;
+      --ink: #edf4ef;
+      --muted: #a9b6ae;
+      --line: #334038;
+      --line-strong: #53645a;
+      --brand: #61c7a1;
+      --brand-dark: #153d32;
+      --blue: #7da5ff;
+      --coral: #ff8a73;
+      --amber: #f2bc52;
+      --violet: #b29bf4;
+      --code: #242e28;
+      --shadow: 0 8px 24px rgba(0, 0, 0, .2);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-height) + 16px); }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+      line-height: 1.68;
+      letter-spacing: 0;
+    }
+    button, input { font: inherit; letter-spacing: 0; }
+    button { color: inherit; }
+    a { color: inherit; }
+    code {
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--code);
+      color: var(--ink);
+      font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      font-size: .88em;
+      overflow-wrap: anywhere;
+    }
+    strong { font-weight: 700; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      min-height: var(--header-height);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 22px;
+      border-bottom: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      backdrop-filter: blur(14px);
+    }
+    .brand-lockup { min-width: 0; display: flex; align-items: center; gap: 11px; text-decoration: none; }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      border-radius: 6px;
+      background: var(--brand-dark);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .brand-copy { min-width: 0; }
+    .brand-copy strong { display: block; font-size: 14px; line-height: 1.2; }
+    .brand-copy span { display: block; color: var(--muted); font-size: 11px; line-height: 1.3; }
+    .topbar-spacer { flex: 1; }
+    .icon-button {
+      width: 38px;
+      height: 38px;
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 auto;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+      cursor: pointer;
+    }
+    .icon-button:hover { border-color: var(--brand); color: var(--brand); }
+    .icon-button svg { width: 18px; height: 18px; }
+    .menu-button { display: none; }
+
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface-2);
+    }
+    .view-switch button {
+      min-width: 58px;
+      height: 30px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .view-switch button[aria-pressed="true"] {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .09);
+    }
+
+    .page-shell { display: grid; grid-template-columns: var(--nav-width) minmax(0, 1fr); }
+    .side-nav {
+      position: sticky;
+      top: var(--header-height);
+      align-self: start;
+      height: calc(100vh - var(--header-height));
+      padding: 22px 15px 36px;
+      overflow-y: auto;
+      border-right: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .nav-group { margin: 18px 11px 6px; color: var(--muted); font-size: 10px; font-weight: 750; text-transform: uppercase; }
+    .nav-group:first-child { margin-top: 0; }
+    .side-nav a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 35px;
+      margin: 1px 0;
+      padding: 6px 10px;
+      border-left: 2px solid transparent;
+      border-radius: 4px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12.5px;
+    }
+    .side-nav a:hover { color: var(--ink); background: var(--surface-2); }
+    .side-nav a.active { color: var(--brand); border-left-color: var(--brand); background: var(--surface-2); font-weight: 650; }
+    .nav-index { width: 20px; color: var(--line-strong); font-variant-numeric: tabular-nums; }
+
+    main { min-width: 0; }
+    .band { padding: 68px 48px; border-bottom: 1px solid var(--line); }
+    .band-inner { width: min(1180px, 100%); margin: 0 auto; }
+    .band-white { background: var(--surface); }
+    .band-soft { background: var(--page); }
+    .band-dark { background: #102f27; color: #f5fbf7; }
+    [data-theme="dark"] .band-dark { background: #0c241e; }
+
+    .hero { min-height: 660px; padding-top: 62px; padding-bottom: 42px; overflow: hidden; }
+    .eyebrow { margin: 0 0 14px; color: #aee5d0; font-size: 12px; font-weight: 750; }
+    .hero h1 {
+      max-width: 920px;
+      margin: 0;
+      font-size: 54px;
+      line-height: 1.04;
+      font-weight: 760;
+    }
+    .hero-lede { max-width: 850px; margin: 18px 0 0; color: #c9ddd4; font-size: 18px; line-height: 1.65; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 26px; }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 30px;
+      padding: 5px 10px;
+      border: 1px solid rgba(255,255,255,.24);
+      border-radius: 5px;
+      color: #e7f4ee;
+      background: rgba(255,255,255,.06);
+      font-size: 12px;
+    }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #61d3a8; }
+    .status-dot.amber { background: #f2bc52; }
+    .hero-map {
+      display: grid;
+      grid-template-columns: 1fr auto 1.2fr auto 1fr;
+      align-items: stretch;
+      gap: 10px;
+      margin-top: 28px;
+    }
+    .hero-node {
+      min-width: 0;
+      padding: 17px 18px;
+      border: 1px solid rgba(255,255,255,.2);
+      border-radius: 7px;
+      background: rgba(255,255,255,.07);
+    }
+    .hero-node small { display: block; margin-bottom: 5px; color: #9bc8b6; font-size: 10px; text-transform: uppercase; }
+    .hero-node strong { display: block; font-size: 16px; }
+    .hero-node span { display: block; margin-top: 6px; color: #c9ddd4; font-size: 12px; line-height: 1.45; }
+    .hero-arrow { display: grid; place-items: center; color: #79bba2; font-size: 22px; }
+
+    .section-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, .52fr); gap: 44px; align-items: end; margin-bottom: 34px; }
+    .section-kicker { margin: 0 0 9px; color: var(--brand); font-size: 11px; font-weight: 800; text-transform: uppercase; }
+    h2 { margin: 0; font-size: 34px; line-height: 1.15; }
+    .section-summary { margin: 0; color: var(--muted); font-size: 14px; }
+    h3 { margin: 0 0 10px; font-size: 18px; line-height: 1.3; }
+    p { margin: 10px 0; }
+
+    .fact-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .fact {
+      min-width: 0;
+      padding: 17px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+    }
+    .fact-label { display: block; color: var(--muted); font-size: 11px; }
+    .fact-value { display: block; margin-top: 5px; font-size: 22px; line-height: 1.15; font-weight: 740; }
+    .fact-detail { display: block; margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+    .delta-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .delta-table th, .delta-table td { padding: 13px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .delta-table th { color: var(--muted); font-size: 11px; font-weight: 750; text-transform: uppercase; }
+    .delta-table tbody tr:hover { background: var(--surface-2); }
+    .old { color: var(--coral); text-decoration: line-through; text-decoration-thickness: 1px; }
+    .new { color: var(--brand); font-weight: 700; }
+    .scope-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .callout {
+      margin: 22px 0;
+      padding: 14px 17px;
+      border-left: 3px solid var(--amber);
+      background: color-mix(in srgb, var(--amber) 10%, var(--surface));
+      border-radius: 0 6px 6px 0;
+      font-size: 13px;
+    }
+    .callout strong { color: var(--amber); }
+    .callout.blue { border-left-color: var(--blue); background: color-mix(in srgb, var(--blue) 9%, var(--surface)); }
+    .callout.blue strong { color: var(--blue); }
+
+    .diagram-wrap {
+      position: relative;
+      margin: 20px 0 0;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .diagram-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 42px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .diagram-scroll { overflow-x: auto; padding: 22px; }
+    .mermaid { display: flex; justify-content: flex-start; min-width: 780px; margin: 0; }
+    .mermaid svg { max-width: none !important; height: auto; }
+    .mermaid .nodeLabel, .mermaid .edgeLabel { font-size: 15px !important; }
+    .mermaid .messageText { font-size: 13px !important; }
+
+    .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; }
+    .three-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .module {
+      min-width: 0;
+      padding: 18px 0;
+      border-top: 2px solid var(--line-strong);
+    }
+    .module[data-accent="green"] { border-color: var(--brand); }
+    .module[data-accent="blue"] { border-color: var(--blue); }
+    .module[data-accent="coral"] { border-color: var(--coral); }
+    .module[data-accent="violet"] { border-color: var(--violet); }
+    .module p { color: var(--muted); font-size: 13px; }
+    .module ul { margin: 10px 0 0; padding-left: 19px; font-size: 13px; }
+    .module li { margin: 5px 0; }
+
+    .tool-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+    .tool-chip {
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 11px;
+    }
+    .tool-chip.optional { border-color: color-mix(in srgb, var(--violet) 50%, var(--line)); color: var(--violet); }
+
+    .flow-steps { counter-reset: step; display: grid; gap: 0; }
+    .flow-step {
+      counter-increment: step;
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) minmax(220px, .42fr);
+      gap: 16px;
+      padding: 18px 0;
+      border-top: 1px solid var(--line);
+    }
+    .flow-step:first-child { border-top: 0; }
+    .flow-number {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--brand-dark);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 750;
+    }
+    .flow-number::before { content: counter(step, decimal-leading-zero); }
+    .flow-step h3 { font-size: 15px; }
+    .flow-step p { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+    .flow-owner { align-self: center; color: var(--muted); font-size: 11px; }
+
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .data-table th, .data-table td { padding: 13px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .data-table th { background: var(--surface-2); font-size: 11px; }
+    .data-table td:first-child { width: 20%; font-weight: 700; }
+
+    .decision-list { display: grid; gap: 1px; border-top: 1px solid var(--line); }
+    .decision {
+      display: grid;
+      grid-template-columns: 38px minmax(0, .72fr) minmax(280px, 1fr);
+      gap: 16px;
+      padding: 18px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .decision-index { color: var(--brand); font-size: 12px; font-weight: 800; }
+    .decision h3 { font-size: 15px; }
+    .decision p { margin: 0; color: var(--muted); font-size: 13px; }
+
+    .reading-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .reading-item {
+      min-width: 0;
+      padding: 14px 15px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+    }
+    .reading-item span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+
+    .source-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+    .source-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 11px;
+    }
+    .source-link:hover { color: var(--brand); border-color: var(--brand); }
+
+    footer { padding: 30px 48px 48px; background: var(--surface); color: var(--muted); font-size: 11px; }
+    footer .band-inner { display: flex; justify-content: space-between; gap: 24px; }
+
+    [data-view="product"] .perspective-engineering { display: none !important; }
+    [data-view="engineering"] .perspective-product { display: none !important; }
+
+    @media (max-width: 1100px) {
+      .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .three-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .section-head { grid-template-columns: 1fr; gap: 12px; }
+    }
+
+    @media (max-width: 820px) {
+      :root { --header-height: 58px; }
+      .topbar { padding: 9px 12px; gap: 9px; }
+      .brand-copy span { display: none; }
+      .menu-button { display: inline-grid; }
+      .view-switch button { min-width: 48px; padding: 0 7px; }
+      .page-shell { display: block; }
+      .side-nav {
+        position: fixed;
+        inset: var(--header-height) auto 0 0;
+        z-index: 55;
+        width: min(310px, 86vw);
+        height: auto;
+        transform: translateX(-102%);
+        transition: transform .2s ease;
+        box-shadow: var(--shadow);
+      }
+      body.nav-open .side-nav { transform: translateX(0); }
+      .nav-scrim {
+        position: fixed;
+        inset: var(--header-height) 0 0;
+        z-index: 54;
+        display: none;
+        background: rgba(0,0,0,.38);
+      }
+      body.nav-open .nav-scrim { display: block; }
+      .band { padding: 50px 20px; }
+      .hero { min-height: auto; padding-top: 48px; }
+      .hero h1 { font-size: 38px; }
+      .hero-lede { font-size: 16px; }
+      .hero-map {
+        display: flex;
+        align-items: stretch;
+        margin-right: -20px;
+        padding-right: 20px;
+        overflow-x: auto;
+        overscroll-behavior-inline: contain;
+      }
+      .hero-node { min-width: 245px; }
+      .hero-arrow { min-width: 24px; transform: none; }
+      h2 { font-size: 28px; }
+      .two-col, .three-col, .reading-list { grid-template-columns: 1fr; }
+      .flow-step { grid-template-columns: 40px minmax(0, 1fr); }
+      .flow-owner { grid-column: 2; }
+      .decision { grid-template-columns: 34px minmax(0, 1fr); }
+      .decision p { grid-column: 2; }
+      footer { padding: 28px 20px; }
+      footer .band-inner { display: block; }
+    }
+
+    @media (max-width: 520px) {
+      .brand-copy { display: none; }
+      .brand-lockup { width: 34px; flex: 0 0 34px; }
+      .view-switch button { min-width: 42px; font-size: 11px; }
+      .fact-grid { grid-template-columns: 1fr; }
+      .delta-table { font-size: 12px; }
+      .delta-table th, .delta-table td { padding: 10px 8px; }
+      .delta-table th:first-child, .delta-table td:first-child { display: none; }
+      .data-table { display: block; overflow-x: auto; }
+      .hero h1 { font-size: 34px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-button menu-button" id="menuButton" type="button" aria-label="打开章节导航" title="章节导航">
+      <span aria-hidden="true">☰</span>
+    </button>
+    <a class="brand-lockup" href="#intro">
+      <span class="brand-mark">OC</span>
+      <span class="brand-copy">
+        <strong>Agent Architecture</strong>
+        <span>opencreator · current system map</span>
+      </span>
+    </a>
+    <span class="topbar-spacer"></span>
+    <div class="view-switch" role="group" aria-label="阅读视角">
+      <button type="button" data-view-option="all" aria-pressed="true">全部</button>
+      <button type="button" data-view-option="product" aria-pressed="false">产品</button>
+      <button type="button" data-view-option="engineering" aria-pressed="false">工程</button>
+    </div>
+    <button class="icon-button" id="themeButton" type="button" aria-label="切换深浅主题" title="切换主题">
+      <span id="themeIcon" aria-hidden="true">◐</span>
+    </button>
+  </header>
+
+  <div class="nav-scrim" id="navScrim" aria-hidden="true"></div>
+  <div class="page-shell">
+    <nav class="side-nav" aria-label="章节导航">
+      <div class="nav-group">Overview</div>
+      <a href="#intro"><span class="nav-index">00</span>当前定位</a>
+      <a href="#delta"><span class="nav-index">01</span>与旧版的差异</a>
+      <a href="#architecture"><span class="nav-index">02</span>全景架构</a>
+      <a href="#agent"><span class="nav-index">03</span>OC Agent 内部</a>
+      <div class="nav-group">Core Flows</div>
+      <a href="#chat"><span class="nav-index">04</span>HTTP IM 聊天</a>
+      <a href="#fan-radar"><span class="nav-index">05</span>Fan Radar</a>
+      <a href="#recap"><span class="nav-index">06</span>Live Recap</a>
+      <a href="#memory"><span class="nav-index">07</span>记忆与删号</a>
+      <div class="nav-group">Operations</div>
+      <a href="#data"><span class="nav-index">08</span>数据边界</a>
+      <a href="#deployment"><span class="nav-index">09</span>部署拓扑</a>
+      <a href="#decisions"><span class="nav-index">10</span>关键决策</a>
+      <a href="#reading"><span class="nav-index">11</span>代码阅读路径</a>
+    </nav>
+
+    <main>
+      <section class="band band-dark hero" id="intro">
+        <div class="band-inner">
+          <p class="eyebrow">CURRENT ARCHITECTURE · VERIFIED 2026-08-24</p>
+          <h1>OC Agent 是创作者 CRM 与变现能力的 AI 应用层</h1>
+          <p class="hero-lede">当前主线围绕 Chat、Fan Radar 与 Live Recap 展开。它不是一个 Prompt，也不是单体聊天机器人，而是由 HTTP Gateway、Mastra Agent、后台 Workflow、可靠消息、两套数据边界和运维控制共同组成的生产系统。</p>
+          <div class="hero-meta">
+            <span class="status-chip"><span class="status-dot"></span>main <code>d2fcbf5</code></span>
+            <span class="status-chip"><span class="status-dot"></span>prod <code>47405c8</code></span>
+            <span class="status-chip"><span class="status-dot amber"></span>main 比 prod 多 1 个提交</span>
+            <span class="status-chip"><span class="status-dot amber"></span>ECS 部署 SHA 待现场复核</span>
+          </div>
+          <div class="hero-map" aria-label="OC Agent 核心链路概览">
+            <div class="hero-node">
+              <small>Entry</small>
+              <strong>OC App / message-service</strong>
+              <span>HTTP IM、App Fan Radar API、报告分享</span>
+            </div>
+            <div class="hero-arrow" aria-hidden="true">→</div>
+            <div class="hero-node">
+              <small>Runtime</small>
+              <strong>Gateway ×N + Worker ×1</strong>
+              <span>可靠受理、Agent 编排、定时生成、告警与回滚</span>
+            </div>
+            <div class="hero-arrow" aria-hidden="true">→</div>
+            <div class="hero-node">
+              <small>Intelligence</small>
+              <strong>OC Agent + Workflows</strong>
+              <span>受控 Tools、RAG、Thread Memory、模型 fallback</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-white" aria-label="当前事实快照">
+        <div class="band-inner">
+          <div class="fact-grid">
+            <div class="fact">
+              <span class="fact-label">运行进程</span>
+              <span class="fact-value">2 类</span>
+              <span class="fact-detail">多实例 Gateway + 单实例 Worker</span>
+            </div>
+            <div class="fact">
+              <span class="fact-label">中心 Agent Tools</span>
+              <span class="fact-value">8 + 2</span>
+              <span class="fact-detail">8 个基础工具；Mem0 开启后增加搜索与遗忘</span>
+            </div>
+            <div class="fact">
+              <span class="fact-label">主线实测</span>
+              <span class="fact-value">524 / 0</span>
+              <span class="fact-detail">524 项测试通过，0 失败；69 个测试文件</span>
+            </div>
+            <div class="fact">
+              <span class="fact-label">应用数据表</span>
+              <span class="fact-value">18</span>
+              <span class="fact-detail">业务库命名表；直播源库仍是独立边界</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-soft" id="delta">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">01 · CHANGE MAP</p>
+              <h2>旧架构页中已经失效的认知</h2>
+            </div>
+            <p class="section-summary">这一部分直接回答“为什么原网页看起来对，但不能继续作为当前事实”。右栏以 2026-08-24 的远端主线代码为准。</p>
+          </div>
+          <table class="delta-table">
+            <thead><tr><th>主题</th><th>旧版描述</th><th>当前事实</th><th>影响</th></tr></thead>
+            <tbody>
+              <tr><td>品牌</td><td><span class="old">LOA / Loa AI / Leo</span></td><td><span class="new">OC / opencreator / OC Agent</span></td><td>代码路径仍保留 <code>loa</code> 与 <code>leo-agent</code> 等历史标识。</td></tr>
+              <tr><td>聊天入口</td><td><span class="old">WebSocket 同步聊天</span></td><td><span class="new">HTTP IM 异步主链路</span></td><td>入站先写 inbox 并返回 202，Agent 与出站回复异步完成。</td></tr>
+              <tr><td>前端</td><td><span class="old">Chat UI 是用户聊天界面</span></td><td><span class="new">apps/dashboard 是内部运营与排障页</span></td><td>真实 App 聊天界面不在本仓库。</td></tr>
+              <tr><td>PK</td><td><span class="old">中心 Agent 可预约与跟踪 PK</span></td><td><span class="new">PK 子系统已从当前主线移除</span></td><td>新架构与示例不再把 PK 当作近期能力。</td></tr>
+              <tr><td>Fan Radar</td><td><span class="old">复盘流程附带、可手动刷新</span></td><td><span class="new">独立后台物化 + 稳定 App API</span></td><td>直播结束后生成或更新每日 Top 50，并保留 Skip / Copy 交互。</td></tr>
+              <tr><td>报告连续性</td><td><span class="old">Recap / Fan Radar 写入 Mem0</span></td><td><span class="new">Recap 从已存历史报告构建连续性</span></td><td>Mem0 收口为 Profile 长期事实，不承担报告连续性。</td></tr>
+              <tr><td>会话记忆</td><td><span class="old">最近 N 条消息 / Mem0 开关决定回退</span></td><td><span class="new">main 使用 thread-scoped Observational Memory</span></td><td>这是 main 比 prod 多出的 1 个提交，尚不能当作生产部署事实。</td></tr>
+              <tr><td>实时协调</td><td><span class="old">Redis pub/sub 扇出用户事件</span></td><td><span class="new">Redis 主要用于会话锁、限流与缓存</span></td><td>可靠消息状态以 Postgres inbox/outbox 为核心。</td></tr>
+            </tbody>
+          </table>
+          <div class="callout"><strong>证据边界：</strong>Git 分支只能证明代码状态。本文没有在 2026-08-24 登录 ECS 重新核对实际部署 SHA、运行配置或健康状态，因此不会把 <code>origin/prod</code> 直接等同于线上已部署版本。</div>
+        </div>
+      </section>
+
+      <section class="band band-white" id="architecture">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">02 · SYSTEM MAP</p>
+              <h2>当前全景架构</h2>
+            </div>
+            <p class="section-summary perspective-product">从产品看，Gateway 负责“可靠接住用户”，OC Agent 负责“判断与回答”，Worker 负责“不能丢的后台生成与维护”。</p>
+            <p class="section-summary perspective-engineering">Gateway 与 Worker 复用 packages；Agent 请求通过 request-scoped context 注入 Profile、Recap、Fan Radar reader 与进度回调。</p>
+          </div>
+          <div class="diagram-wrap">
+            <div class="diagram-toolbar"><span>运行时与外部依赖</span><span>横向滚动查看完整图</span></div>
+            <div class="diagram-scroll">
+              <pre class="mermaid">
+flowchart LR
+  APP["OC App"]
+  MS["message-service"]
+  BE["OC 后端 API"]
+  MODEL["模型服务<br/>SandBase / AtlasCloud / Bedrock"]
+  MEM0["Mem0<br/>可选 Profile Memory"]
+  PG[("Agent PostgreSQL<br/>18 张业务表")]
+  LIVE[("Live Data PostgreSQL<br/>ODS + Fan Radar")]
+  REDIS[("Redis<br/>lock / rate limit / cache")]
+  MQ[("RabbitMQ")]
+  TOS["BytePlus TOS"]
+  FEISHU["飞书告警"]
+
+  subgraph GWS["realtime-gateway ×N"]
+    HTTP["HTTP routes<br/>IM / Fan Radar / Dashboard / Share"]
+    PROC["IM processor<br/>inbox / outbox lease"]
+    CHAT["Chat handler"]
+    HTTP --> PROC --> CHAT
+  end
+
+  subgraph AGENT["OC Agent · Mastra"]
+    ROUTER["6-step Agent loop"]
+    TOOLS["RAG / Profile / Reports / Memory tools"]
+    OM["Thread-scoped<br/>Observational Memory"]
+    ROUTER <--> TOOLS
+    ROUTER <--> OM
+  end
+
+  subgraph WORKER["worker ×1"]
+    RECAP["Live Recap workflow"]
+    RADAR["Fan Radar workflow"]
+    LIFE["User lifecycle consumer"]
+    MAINT["Memory / health / alert maintenance"]
+  end
+
+  APP -->|"Fan Radar API / share"| HTTP
+  MS -->|"HTTP IM"| HTTP
+  CHAT --> ROUTER
+  ROUTER --> MODEL
+  TOOLS --> BE
+  TOOLS --> PG
+  TOOLS --> LIVE
+  TOOLS --> MEM0
+  PROC <--> PG
+  CHAT <--> REDIS
+  WORKER <--> PG
+  WORKER <--> LIVE
+  WORKER <--> MQ
+  RECAP --> MODEL
+  RADAR --> MODEL
+  RECAP --> TOS
+  MAINT --> FEISHU
+  MQ <--> BE
+              </pre>
+            </div>
+          </div>
+          <div class="three-col" style="margin-top:24px">
+            <article class="module" data-accent="green">
+              <h3>Gateway ×N</h3>
+              <p>面向连接与请求。两个实例都能受理 HTTP IM，并通过数据库 lease 分配异步工作。</p>
+            </article>
+            <article class="module" data-accent="blue">
+              <h3>OC Agent</h3>
+              <p>负责模型推理、工具选择、知识检索、上下文和可见回复；确定性副作用留在工具与服务层。</p>
+            </article>
+            <article class="module" data-accent="coral">
+              <h3>Worker ×1</h3>
+              <p>面向定时、MQ、长任务和可靠维护。生产只允许一个 Worker，避免重复生成与重复通知。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-soft" id="agent">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">03 · AGENT CORE</p>
+              <h2>OC Agent 内部如何工作</h2>
+            </div>
+            <p class="section-summary">代码中的稳定 ID 仍是 <code>leo-agent</code>，用户可见名称已经是 <strong>OC Agent</strong>。默认最多执行 6 步工具循环，工具选择为 auto。</p>
+          </div>
+          <div class="two-col">
+            <article class="module perspective-product" data-accent="green">
+              <h3>回答不是只靠模型</h3>
+              <p>一次回答可能组合用户资料、产品手册、直播运营知识、已生成 Recap、已生成 Fan Radar，以及线程级会话记忆。</p>
+              <p>固定身份、边界、欢迎语与卡片文案由产品控制的 i18n 资源提供，不交给模型临场编造。</p>
+            </article>
+            <article class="module perspective-engineering" data-accent="blue">
+              <h3>运行时装配</h3>
+              <p><code>router.agent.ts</code> 创建 Mastra Agent，通过 <code>RequestContext</code> 注入当前用户、时区、语言和 request-scoped readers；<code>TokenLimiter</code> 作为最后的输入上限。</p>
+            </article>
+          </div>
+          <h3 style="margin-top:24px">基础工具</h3>
+          <div class="tool-list">
+            <span class="tool-chip">live_ops_knowledge_search</span>
+            <span class="tool-chip">live_ops_knowledge_get</span>
+            <span class="tool-chip">live_recap_advisor_search</span>
+            <span class="tool-chip">app_product_knowledge_search</span>
+            <span class="tool-chip">app_product_knowledge_get</span>
+            <span class="tool-chip">loa_get_user_profile</span>
+            <span class="tool-chip">get_live_recap</span>
+            <span class="tool-chip">get_fan_radar</span>
+            <span class="tool-chip optional">creator_memory_search · Mem0</span>
+            <span class="tool-chip optional">creator_memory_forget · Mem0</span>
+          </div>
+          <div class="two-col" style="margin-top:28px">
+            <article class="module" data-accent="violet">
+              <h3>模型路由</h3>
+              <ul>
+                <li><code>AGENT_MODEL_PROVIDER</code> 选择 SandBase、AtlasCloud 或默认 Bedrock 路径。</li>
+                <li>SandBase 与 AtlasCloud 主 Agent 使用 OpenAI Responses-compatible adapter。</li>
+                <li>AtlasCloud Chat Completions 可作为跨供应商 fallback。</li>
+                <li>模型健康检查可通过独立 provider 配置与主流量解耦。</li>
+              </ul>
+            </article>
+            <article class="module" data-accent="coral">
+              <h3>流式失败边界</h3>
+              <ul>
+                <li>首个有效输出前超时或瞬时失败，可以切 fallback。</li>
+                <li>已经开始输出后中断，直接失败，不拼接两家模型的半截结果。</li>
+                <li>HTTP 402 打开支付熔断；认证与权限错误不应靠 fallback 掩盖。</li>
+                <li>每次 Agent run 与工具调用写入可脱敏审计。</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-white" id="chat">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">04 · HTTP IM</p>
+              <h2>一次真实聊天消息</h2>
+            </div>
+            <p class="section-summary perspective-product">用户看到的是聊天，但系统先解决可靠受理、顺序、幂等、重试和删号边界，然后才让 Agent 生成回复。</p>
+          </div>
+          <div class="diagram-wrap perspective-engineering">
+            <div class="diagram-toolbar"><span>异步聊天时序</span><span>202 = 已受理，不等于已回复</span></div>
+            <div class="diagram-scroll">
+              <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant MS as message-service
+  participant G as Gateway
+  participant DB as Postgres inbox/outbox
+  participant R as Redis lock
+  participant A as OC Agent
+  participant X as Tools / Model
+
+  MS->>G: POST /agent/v1/internal/message/send
+  G->>DB: 写 inbox (tenantId + mid 幂等)
+  G-->>MS: 202 Accepted
+  G->>DB: claim inbox (lease + 会话顺序)
+  G->>R: 获取 hostGuid + sessionId lock
+  G->>A: bootstrap / profile / thread memory / visible context
+  A->>X: 最多 6 步 tool + model loop
+  X-->>A: 工具结果与模型输出
+  A-->>G: assistant text / supported card
+  G->>DB: 完成 inbox + 写 outbox
+  G->>MS: HMAC 出站发送
+  MS-->>G: acknowledgement
+  G->>DB: 标记 sent；失败则退避或 dead-letter
+  G->>R: 释放 lock
+              </pre>
+            </div>
+          </div>
+          <div class="flow-steps perspective-product" style="margin-top:18px">
+            <article class="flow-step"><span class="flow-number"></span><div><h3>可靠受理</h3><p>相同消息重复提交不会重复运行；内容冲突会被拒绝。</p></div><span class="flow-owner">Gateway + Postgres</span></article>
+            <article class="flow-step"><span class="flow-number"></span><div><h3>按会话串行</h3><p>多个 Gateway 可以同时工作，但同一用户会话不会并发改写上下文。</p></div><span class="flow-owner">Lease + Redis lock</span></article>
+            <article class="flow-step"><span class="flow-number"></span><div><h3>Agent 生成</h3><p>OC Agent 在受控工具、知识与报告范围内回答，并记录审计。</p></div><span class="flow-owner">Mastra + Model</span></article>
+            <article class="flow-step"><span class="flow-number"></span><div><h3>可靠送达</h3><p>回复先写 outbox，再调用 message-service；临时错误可重试，永久错误进入死信。</p></div><span class="flow-owner">Outbox + HMAC</span></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-soft" id="fan-radar">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">05 · FAN RADAR</p>
+              <h2>从直播证据到可执行的粉丝跟进</h2>
+            </div>
+            <p class="section-summary">Fan Radar 现在是独立的后台物化产品链路：直播结束后生成或更新当天报告，客户端读取稳定 API，不在用户打开页面时临时跑模型。</p>
+          </div>
+          <div class="diagram-wrap">
+            <div class="diagram-toolbar"><span>生成、读取与互动状态</span><span>Top 50 · 单条消息 · 每日稳定报告</span></div>
+            <div class="diagram-scroll">
+              <pre class="mermaid">
+flowchart LR
+  LIVE[("直播 ODS")]
+  SCAN["Worker 扫描<br/>已结束直播"]
+  WF["Fan Radar Workflow"]
+  RULES["确定性分类与排序"]
+  MODEL["模型生成<br/>粉丝可见消息"]
+  STORE[("fan_radar_reports<br/>同直播 schema")]
+  API["/agent/v1/me/fan-radar/*"]
+  APP["OC App"]
+  INT[("Skip / Copy 事件")]
+  SHARE["受限报告分享"]
+
+  LIVE --> SCAN --> WF
+  WF --> RULES --> MODEL --> STORE
+  STORE --> API --> APP
+  APP --> INT
+  INT --> API
+  STORE --> SHARE
+              </pre>
+            </div>
+          </div>
+          <div class="three-col" style="margin-top:24px">
+            <article class="module" data-accent="green"><h3>生成边界</h3><p>只在检测到完成直播后物化；同一天的新直播完成时更新一次，稳定场次不反复重算。</p></article>
+            <article class="module" data-accent="blue"><h3>合同边界</h3><p>报告只保留全局优先名单 Top 50、筛选字段与通过验证的单条跟进消息，不暴露内部证据。</p></article>
+            <article class="module" data-accent="coral"><h3>互动边界</h3><p>Skip、撤销与 Copy 作为持久事件保存；Copy 保存用户最终编辑文本，但不宣称消息已经发送。</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-white" id="recap">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">06 · LIVE RECAP</p>
+              <h2>每日复盘是一个可恢复的后台 Workflow</h2>
+            </div>
+            <p class="section-summary">聊天不现场读取原始直播数据。Worker 按用户时区预生成报告，后续 Chat Tool 只读取已经持久化的 Recap。</p>
+          </div>
+          <div class="diagram-wrap">
+            <div class="diagram-toolbar"><span>材料化与通知顺序</span><span>历史连续性来自已存报告，不进 Mem0</span></div>
+            <div class="diagram-scroll">
+              <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant W as Worker scheduler
+  participant O as Live ODS
+  participant H as Stored recap history
+  participant A as Recap Agent
+  participant D as Agent PostgreSQL
+  participant T as TOS
+  participant Q as RabbitMQ / IM outbox
+
+  W->>W: 按 profile timezone 判断到点
+  W->>D: 检查已有报告与通知状态
+  W->>O: 聚合 archive_date 直播证据
+  W->>H: 读取早期报告，构建 untrusted continuity
+  W->>A: 结构化生成 daily_live_battle_v3
+  A-->>W: native structured output
+  W->>D: 幂等保存报告与 UUIDv7 report_id
+  W->>T: 上传 HTML
+  W->>D: 先记录 object key
+  W->>Q: 再发布后端通知与 IM recap card
+              </pre>
+            </div>
+          </div>
+          <div class="callout blue"><strong>恢复边界：</strong>已有报告、HTML object key 和通知时间共同决定从哪一步恢复。发布通知之前必须先确认 HTML 已存储，避免客户端收到无法打开的报告。</div>
+        </div>
+      </section>
+
+      <section class="band band-soft" id="memory">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">07 · MEMORY & LIFECYCLE</p>
+              <h2>会话上下文、长期画像与报告连续性已经拆开</h2>
+            </div>
+            <p class="section-summary">这是当前架构最容易被旧文档混淆的部分。三个“记忆”解决不同问题，不能混用。</p>
+          </div>
+          <div class="three-col">
+            <article class="module" data-accent="green">
+              <h3>会话记忆 · main</h3>
+              <p>Mastra Postgres Observational Memory，按 <code>agentId + hostGuid + sessionId</code> 生成 thread，scope 固定为 thread。</p>
+              <span class="scope-badge">main only · prod 待提升</span>
+            </article>
+            <article class="module" data-accent="violet">
+              <h3>Profile 长期记忆 · 可选</h3>
+              <p>成功聊天轮次通过可靠 delivery 交给 Mem0 自动抽取稳定画像；Agent 只按需搜索 Profile，并可精确遗忘本轮召回结果。</p>
+              <span class="scope-badge">MEM0_ENABLED</span>
+            </article>
+            <article class="module" data-accent="blue">
+              <h3>报告连续性 · Worker</h3>
+              <p>Recap 从早期持久化报告提取趋势、诊断、关注点与 open loops，作为不可信 JSON 上下文；Fan Radar 不写 Mem0。</p>
+              <span class="scope-badge">stored reports</span>
+            </article>
+          </div>
+          <div class="callout"><strong>删号优先：</strong>用户生命周期先写 tombstone，再收口未决 memory delivery、清理 Mem0 / Mastra thread、业务表和 Fan Radar。远端结果不明确时保持 fail-closed，不用时间猜测“应该已经删除”。</div>
+        </div>
+      </section>
+
+      <section class="band band-white" id="data">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">08 · DATA BOUNDARIES</p>
+              <h2>数据不是一个数据库</h2>
+            </div>
+            <p class="section-summary perspective-product">产品问题要先判断是在“聊天与运行库”、还是“直播事实与报告库”。误连环境会造成数据串扰，不是普通配置错误。</p>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>边界</th><th>保存什么</th><th>关键约束</th></tr></thead>
+            <tbody>
+              <tr><td>Agent PostgreSQL<br><code>DATABASE_URL</code></td><td>Profile、Chat session/events、IM inbox/outbox、Agent audit、Recap、分享链接、互动事件、Memory delivery 等 18 张命名表。</td><td>test/prod 使用不同前缀；Gateway 和 Worker 共享同一环境的表。</td></tr>
+              <tr><td>Live Data PostgreSQL<br><code>LIVE_RECAP_DATABASE_URL</code></td><td>Worker 读取 ODS 直播事实；Fan Radar 写入同环境 schema 的报告表。</td><td>与 Agent 业务库分开；测试与生产 schema 必须隔离。</td></tr>
+              <tr><td>Redis</td><td>会话锁、限流、临时缓存。</td><td>锁续租失败会取消当前 Agent，避免失去所有权后继续写回。</td></tr>
+              <tr><td>RabbitMQ</td><td>用户生命周期事件、Live Recap 后端通知。</td><td>消费与发布需要幂等、重试和 dead-letter；Worker 保持单实例。</td></tr>
+              <tr><td>BytePlus TOS</td><td>Live Recap HTML 与受控报告资源。</td><td>object key 先落库，再发送通知；分享链接不能暴露用户内部标识。</td></tr>
+              <tr><td>Mem0 · 可选</td><td>Chat Profile 的长期稳定事实。</td><td>namespace/salt 按环境隔离；只发送哈希 scope，不发送原始 hostGuid。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="band band-soft" id="deployment">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">09 · DEPLOYMENT</p>
+              <h2>双 Gateway、单 Worker、两条发布通道</h2>
+            </div>
+            <p class="section-summary">发布使用构建产物，不在服务器 <code>git pull</code>。脚本会 drain、校验、备份、保留 `.env`、同步代码、安装依赖、重启并检查健康。</p>
+          </div>
+          <div class="diagram-wrap">
+            <div class="diagram-toolbar"><span>分支与运行节点</span><span>工作流声明，不代表 8 月 24 日现场健康</span></div>
+            <div class="diagram-scroll">
+              <pre class="mermaid">
+flowchart TB
+  MAIN["main<br/>d2fcbf5"]
+  PROD["prod<br/>47405c8"]
+  REL["Release<br/>check + test + smoke + artifact"]
+  PRE["Deploy Pre-release<br/>自动"]
+  MAN["Deploy Production<br/>手动确认"]
+
+  subgraph TEST["lc-oc-test-lite"]
+    TG1["gateway :18765"]
+    TG2["gateway-b :18766"]
+    TW["worker ×1"]
+  end
+
+  subgraph LIVE["Production"]
+    PA["prod-a<br/>gateway + worker"]
+    PB["prod-b<br/>gateway only"]
+  end
+
+  MAIN --> REL --> PRE --> TEST
+  PROD --> MAN
+  MAN -->|"先 A"| PA
+  MAN -->|"后 B"| PB
+              </pre>
+            </div>
+          </div>
+          <div class="two-col" style="margin-top:24px">
+            <article class="module" data-accent="green"><h3>测试通道</h3><p><code>main</code> push 触发覆盖式 prerelease，并自动部署到测试环境。合并 PR 本身就是一次测试部署动作。</p></article>
+            <article class="module" data-accent="coral"><h3>生产通道</h3><p><code>prod</code> push 不自动部署；必须手动运行 Deploy Production。工作流要求 A/B 都配置完整，并依次部署。</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-white" id="decisions">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">10 · OPERATING PRINCIPLES</p>
+              <h2>不能轻易破坏的设计决策</h2>
+            </div>
+            <p class="section-summary">这些不是实现偏好，而是系统在可靠性、隐私和多实例条件下成立的前提。</p>
+          </div>
+          <div class="decision-list">
+            <article class="decision"><span class="decision-index">01</span><h3>先持久化，再做远程工作</h3><p>IM、通知和 Memory delivery 都先留下可恢复状态，再调用模型、message-service、MQ 或 Mem0。</p></article>
+            <article class="decision"><span class="decision-index">02</span><h3>在线回答不碰原始直播库</h3><p>Recap 与 Fan Radar 由 Worker 预生成；Chat Tool 只读已存报告，控制延迟与数据权限。</p></article>
+            <article class="decision"><span class="decision-index">03</span><h3>模型不拥有确定性规则</h3><p>鉴权、幂等、删号、金额、排序、报告合同和副作用边界必须由代码与 schema 控制。</p></article>
+            <article class="decision"><span class="decision-index">04</span><h3>报告连续性不等于用户画像</h3><p>Recap 历史从业务报告读取；Mem0 只承载 Profile 长期事实，降低跨域污染与删号复杂度。</p></article>
+            <article class="decision"><span class="decision-index">05</span><h3>流式 fallback 不拼接结果</h3><p>只允许首个输出前切换供应商；输出开始后失败必须整轮失败，避免语义和工具状态错乱。</p></article>
+            <article class="decision"><span class="decision-index">06</span><h3>生产只有一个 Worker</h3><p>Gateway 可横向扩容；Worker 的调度和 MQ 消费必须保持唯一，除非先设计分布式任务所有权。</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band-soft" id="reading">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">11 · READING PATH</p>
+              <h2>从一条消息开始读代码</h2>
+            </div>
+            <p class="section-summary">下面按“入口 → Agent → 数据 → 后台 → 发布”排序，适合产品接手人与新工程师建立同一张系统地图。</p>
+          </div>
+          <div class="reading-list">
+            <div class="reading-item"><code>apps/realtime-gateway/src/server.ts</code><span>HTTP 路由装配、Gateway 边界</span></div>
+            <div class="reading-item"><code>apps/realtime-gateway/src/routes/internal-im.ts</code><span>IM 入站受理、协议校验与幂等</span></div>
+            <div class="reading-item"><code>apps/realtime-gateway/src/im/processor.ts</code><span>inbox/outbox claim、lease、重试与送达</span></div>
+            <div class="reading-item"><code>apps/realtime-gateway/src/chat/handler.ts</code><span>会话上下文、Agent 调用、审计与持久化</span></div>
+            <div class="reading-item"><code>packages/agent-runtime/src/agents/router.agent.ts</code><span>OC Agent 装配、Tools、6-step loop</span></div>
+            <div class="reading-item"><code>packages/prompting/prompts/agents/leo/</code><span>历史路径下的当前 OC Agent prompts</span></div>
+            <div class="reading-item"><code>apps/worker/src/workflows/fan-radar.workflow.ts</code><span>Fan Radar 生成的显式步骤</span></div>
+            <div class="reading-item"><code>apps/worker/src/workflows/live-recap.workflow.ts</code><span>Recap 材料化、HTML 与通知顺序</span></div>
+            <div class="reading-item"><code>packages/infra/src/db/tables.ts</code><span>18 张业务表与环境前缀</span></div>
+            <div class="reading-item"><code>.github/workflows/</code><span>测试自动部署与生产手动发布</span></div>
+          </div>
+          <div class="source-row">
+            <a class="source-link" href="https://github.com/Lighthunter-PTE-ltd/loa_agent_lite/tree/d2fcbf50ea970d6e778a6b8cdab4ec8997f95b81" target="_blank" rel="noreferrer">main snapshot · d2fcbf5 ↗</a>
+            <a class="source-link" href="https://github.com/Lighthunter-PTE-ltd/loa_agent_lite/tree/47405c8" target="_blank" rel="noreferrer">prod branch · 47405c8 ↗</a>
+            <a class="source-link" href="https://xl-lian.github.io/loa-architecture-overview/" target="_blank" rel="noreferrer">旧版参考页 ↗</a>
+          </div>
+          <div class="callout blue"><strong>本次本地核验：</strong><code>bun run check</code> 通过；<code>bun test</code> 为 524 pass / 0 fail / 2570 expectations；<code>bun run smoke:leo-runtime</code> 通过。验证使用 Bun 1.3.14，仓库与 CI 固定 Bun 1.3.13。</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <div class="band-inner">
+      <span>OC / opencreator Agent Architecture Overview</span>
+      <span>代码快照核验：2026-08-24 · 不含密钥、用户数据或生产配置</span>
+    </div>
+  </footer>
+
+  <script src="./vendor/mermaid.min.js"></script>
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const body = document.body;
+      const themeButton = document.getElementById('themeButton');
+      const themeIcon = document.getElementById('themeIcon');
+      const menuButton = document.getElementById('menuButton');
+      const navScrim = document.getElementById('navScrim');
+      const navLinks = [...document.querySelectorAll('.side-nav a')];
+      const viewButtons = [...document.querySelectorAll('[data-view-option]')];
+      const diagramElements = [...document.querySelectorAll('.mermaid')];
+      const diagramSources = new Map(diagramElements.map((el) => [el, el.textContent]));
+
+      let theme = localStorage.getItem('oc-architecture-theme') ||
+        (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+      async function renderDiagrams() {
+        if (!window.mermaid) return;
+        window.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: 'loose',
+          theme: theme === 'dark' ? 'dark' : 'neutral',
+          themeVariables: {
+            fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, sans-serif',
+            fontSize: '15px',
+            primaryColor: theme === 'dark' ? '#20342b' : '#e8f2ed',
+            primaryTextColor: theme === 'dark' ? '#edf4ef' : '#17211c',
+            primaryBorderColor: theme === 'dark' ? '#5c7a69' : '#88a99a',
+            lineColor: theme === 'dark' ? '#a9b6ae' : '#5d6b63',
+            secondaryColor: theme === 'dark' ? '#222e3c' : '#eaf0fc',
+            tertiaryColor: theme === 'dark' ? '#382c28' : '#faece8'
+          },
+          flowchart: { useMaxWidth: false, htmlLabels: true, nodeSpacing: 46, rankSpacing: 54 },
+          sequence: { useMaxWidth: false, actorFontSize: 14, messageFontSize: 13, noteFontSize: 12 }
+        });
+        for (const [element, source] of diagramSources) {
+          element.removeAttribute('data-processed');
+          element.textContent = source;
+          try {
+            await window.mermaid.run({ nodes: [element] });
+          } catch (error) {
+            element.textContent = 'Diagram render failed: ' + (error instanceof Error ? error.message : String(error));
+          }
+        }
+        root.dataset.rendered = 'true';
+      }
+
+      async function applyTheme(nextTheme) {
+        theme = nextTheme;
+        root.dataset.theme = theme;
+        themeIcon.textContent = theme === 'dark' ? '☀' : '◐';
+        themeButton.setAttribute('aria-label', theme === 'dark' ? '切换到浅色主题' : '切换到深色主题');
+        localStorage.setItem('oc-architecture-theme', theme);
+        await renderDiagrams();
+      }
+
+      function closeNav() {
+        body.classList.remove('nav-open');
+        menuButton.setAttribute('aria-expanded', 'false');
+      }
+
+      themeButton.addEventListener('click', () => void applyTheme(theme === 'dark' ? 'light' : 'dark'));
+      menuButton.setAttribute('aria-expanded', 'false');
+      menuButton.addEventListener('click', () => {
+        const open = body.classList.toggle('nav-open');
+        menuButton.setAttribute('aria-expanded', String(open));
+      });
+      navScrim.addEventListener('click', closeNav);
+      navLinks.forEach((link) => link.addEventListener('click', closeNav));
+
+      viewButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+          const view = button.dataset.viewOption || 'all';
+          root.dataset.view = view;
+          viewButtons.forEach((candidate) => candidate.setAttribute('aria-pressed', String(candidate === button)));
+        });
+      });
+
+      const sections = navLinks.map((link) => document.querySelector(link.getAttribute('href'))).filter(Boolean);
+      let navUpdateQueued = false;
+      function updateActiveNav() {
+        const marker = 240;
+        let activeSection = sections[0];
+        for (const section of sections) {
+          if (section.getBoundingClientRect().top <= marker) activeSection = section;
+          else break;
+        }
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+          activeSection = sections[sections.length - 1];
+        }
+        navLinks.forEach((link) => link.classList.toggle('active', link.getAttribute('href') === '#' + activeSection.id));
+        navUpdateQueued = false;
+      }
+      function queueNavUpdate() {
+        if (navUpdateQueued) return;
+        navUpdateQueued = true;
+        requestAnimationFrame(updateActiveNav);
+      }
+      window.addEventListener('scroll', queueNavUpdate, { passive: true });
+      window.addEventListener('resize', queueNavUpdate);
+      queueNavUpdate();
+
+      void applyTheme(theme);
+    })();
+  </script>
+</body>
+</html>
