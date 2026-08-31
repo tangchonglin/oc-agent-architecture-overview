@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Live Recap 主链路",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Lighthunter-PTE-ltd/loa_agent_lite",
+      "revision": "1de8b57f818483a4d8bb5d8dc9e1e0ec8bd0b5be"
+    },
+    "views": [
+      { "id": "schedule-source", "label": "调度与取数", "focus": ["scheduler", "schedule-users", "crawler-source", "load-existing", "load-snapshot"], "note": "按创作者本地日期识别到期任务，并优先复用已有规范报告。" },
+      { "id": "generate-persist", "label": "生成与落库", "focus": ["load-snapshot", "generator", "report-store"], "note": "加载历史连续性上下文，生成经校验的 Recap 后原子保存。" },
+      { "id": "publish-notify", "label": "发布与通知", "focus": ["report-store", "tos", "notifications"], "note": "HTML 成功存储后，才允许发送 IM 卡片和后端通知。" }
+    ]
+  },
+  "components": [
+    { "id": "scheduler", "type": "backend", "label": "Live Recap Scheduler", "sublabel": "local date · daily time", "pos": [30, 260], "size": [180, 66], "sources": [{ "path": "apps/worker/src/jobs/live-recap-scheduler.ts", "line": 77, "label": "Scheduler" }, { "path": "apps/worker/src/jobs/live-recap-scheduler.ts", "line": 114, "label": "Due run" }] },
+    { "id": "schedule-users", "type": "database", "label": "Schedule Users", "sublabel": "active creator profiles", "pos": [250, 260], "size": [165, 66], "sources": [{ "path": "apps/worker/src/jobs/live-recap-scheduler.ts", "line": 128, "label": "User schedule query" }] },
+    { "id": "crawler-source", "type": "database", "label": "Crawler Repository", "sublabel": "completed daily snapshot", "pos": [470, 260], "size": [175, 66], "sources": [{ "path": "packages/infra/src/live-recap/repository.ts", "label": "Live source" }, { "path": "apps/worker/src/jobs/live-recap-scheduler.ts", "line": 183, "label": "Daily candidates" }] },
+    { "id": "load-existing", "type": "backend", "label": "Load Existing", "sublabel": "idempotent short path", "pos": [690, 150], "size": [160, 66], "sources": [{ "path": "apps/worker/src/workflows/live-recap.workflow.ts", "line": 181, "label": "Existing report step" }] },
+    { "id": "load-snapshot", "type": "backend", "label": "Load Snapshot", "sublabel": "no report → daily facts", "pos": [690, 390], "size": [160, 66], "sources": [{ "path": "apps/worker/src/workflows/live-recap.workflow.ts", "line": 203, "label": "Snapshot step" }] },
+    { "id": "generator", "type": "backend", "label": "Generate Recap", "sublabel": "continuity + validated report", "pos": [910, 390], "size": [175, 66], "sources": [{ "path": "apps/worker/src/workflows/live-recap.workflow.ts", "line": 233, "label": "Generate step" }, { "path": "apps/worker/src/live-recap-continuity.ts", "label": "Continuity context" }] },
+    { "id": "report-store", "type": "database", "label": "Canonical Report Store", "sublabel": "Agent PostgreSQL", "pos": [1130, 260], "size": [180, 66], "sources": [{ "path": "apps/worker/src/workflows/live-recap.workflow.ts", "line": 266, "label": "Persist step" }, { "path": "packages/infra/src/live-recap/repository.ts", "label": "Report store" }] },
+    { "id": "tos", "type": "cloud", "label": "TOS", "sublabel": "published recap HTML", "pos": [1130, 470], "size": [170, 66], "sources": [{ "path": "apps/worker/src/workflows/live-recap.workflow.ts", "line": 298, "label": "Publish HTML step" }, { "path": "packages/infra/src/live-recap/report-html.ts", "label": "HTML publisher" }] },
+    { "id": "notifications", "type": "external", "label": "OC Notifications", "sublabel": "IM card + backend event", "pos": [1130, 650], "size": [180, 66], "sources": [{ "path": "apps/worker/src/workflows/live-recap.workflow.ts", "line": 321, "label": "Notification step" }] }
+  ],
+  "connections": [
+    { "id": "poll-users", "from": "scheduler", "to": "schedule-users", "variant": "emphasis" },
+    { "id": "find-candidates", "from": "schedule-users", "to": "crawler-source", "label": "due dates", "variant": "emphasis" },
+    { "id": "check-existing", "from": "crawler-source", "to": "load-existing", "label": "start workflow", "variant": "emphasis" },
+    { "id": "need-snapshot", "from": "load-existing", "to": "load-snapshot", "label": "missing report", "variant": "emphasis", "fromSide": "bottom", "toSide": "top", "labelAt": [943, 230] },
+    { "id": "generate", "from": "load-snapshot", "to": "generator", "label": "facts + history", "variant": "emphasis", "labelAt": [880, 470] },
+    { "id": "persist-generated", "from": "generator", "to": "report-store", "label": "save report", "variant": "emphasis" },
+    { "id": "carry-existing", "from": "load-existing", "to": "report-store", "label": "existing canonical", "variant": "dashed" },
+    { "id": "publish", "from": "report-store", "to": "tos", "label": "publish HTML", "variant": "dashed", "fromSide": "bottom", "toSide": "top" },
+    { "id": "notify", "from": "tos", "to": "notifications", "label": "stored → notify", "variant": "dashed", "fromSide": "bottom", "toSide": "top" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "确定性编排", "items": ["Mastra Workflow 固定执行：existing → snapshot → generate → persist → publish → notify", "已有报告直接复用，无直播数据则返回 no_data"] },
+    { "dot": "emerald", "title": "连续性", "items": ["生成前读取之前的 Daily Reports 构造 continuity context", "连续性来自规范报告历史，不依赖 Mem0 Profile"] },
+    { "dot": "rose", "title": "发布门禁", "items": ["HTML object key 未保存时禁止通知", "用户活跃状态在通知前再次校验"] }
+  ]
+}

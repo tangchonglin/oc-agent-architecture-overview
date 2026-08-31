@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "OC Agent 高层运行架构",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Lighthunter-PTE-ltd/loa_agent_lite",
+      "revision": "1de8b57f818483a4d8bb5d8dc9e1e0ec8bd0b5be"
+    },
+    "views": [
+      { "id": "chat-runtime", "label": "Chat 运行时", "focus": ["message-service", "gateway", "agent", "providers", "agent-db", "redis"], "note": "从 OC 消息入口追踪到模型调用、线程记忆与可靠回传。" },
+      { "id": "report-runtime", "label": "报告运行时", "focus": ["crawler-db", "worker", "agent-db", "tos", "gateway"], "note": "Worker 从直播事实生成 Recap 与 Fan Radar，并物化为可读取报告。" }
+    ]
+  },
+  "components": [
+    { "id": "message-service", "type": "external", "label": "OC Message Service", "sublabel": "用户消息与 Agent 回复", "pos": [40, 250], "size": [170, 66] },
+    { "id": "gateway", "type": "backend", "label": "Realtime Gateway", "sublabel": "HTTP IM · Client APIs", "pos": [300, 250], "size": [180, 66], "sources": [{ "path": "apps/realtime-gateway/src/server.ts", "line": 93, "label": "Gateway runtime" }, { "path": "apps/realtime-gateway/src/routes/internal-im.ts", "line": 26, "label": "IM receive route" }] },
+    { "id": "agent", "type": "backend", "label": "OC Agent", "sublabel": "Mastra Agent · Tools", "pos": [570, 250], "size": [170, 66], "sources": [{ "path": "packages/agent-runtime/src/agents/router.agent.ts", "line": 121, "label": "Agent definition" }, { "path": "packages/agent-runtime/src/agents/router.agent.ts", "line": 155, "label": "runLeoAgent" }] },
+    { "id": "providers", "type": "external", "label": "Model Providers", "sublabel": "SandBase · AtlasCloud · Vercel", "pos": [830, 250], "size": [190, 66], "sources": [{ "path": "packages/agent-runtime/src/agents/model-config.ts", "line": 6, "label": "Provider routes" }] },
+    { "id": "redis", "type": "database", "label": "Redis", "sublabel": "session lock · coordination", "pos": [300, 450], "size": [180, 66], "sources": [{ "path": "packages/infra/src/chat/session-lock.ts", "label": "Session lock" }] },
+    { "id": "agent-db", "type": "database", "label": "Agent PostgreSQL", "sublabel": "inbox/outbox · reports · memory", "pos": [570, 450], "size": [190, 66], "sources": [{ "path": "packages/infra/src/im/repository.ts", "label": "Reliable IM store" }, { "path": "packages/agent-runtime/src/memory/mastra-memory.ts", "label": "Thread memory" }, { "path": "packages/infra/src/live-recap/fan-radar-store.ts", "label": "Fan Radar reports" }] },
+    { "id": "worker", "type": "backend", "label": "Worker", "sublabel": "Recap · Fan Radar · lifecycle", "pos": [830, 450], "size": [190, 66], "sources": [{ "path": "apps/worker/src/main.ts", "line": 275, "label": "Workflow wiring" }] },
+    { "id": "crawler-db", "type": "database", "label": "Crawler PostgreSQL", "sublabel": "直播事实与历史数据", "pos": [1100, 450], "size": [180, 66], "sources": [{ "path": "packages/infra/src/live-recap/repository.ts", "label": "Crawler repository" }] },
+    { "id": "tos", "type": "cloud", "label": "TOS", "sublabel": "Live Recap HTML", "pos": [830, 620], "size": [170, 66], "sources": [{ "path": "packages/infra/src/live-recap/report-html.ts", "label": "HTML publisher" }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "OC Agent Runtime", "wraps": ["gateway", "agent", "redis", "agent-db", "worker"], "pad": 32 }
+  ],
+  "connections": [
+    { "id": "receive", "from": "message-service", "to": "gateway", "label": "HTTP IM", "variant": "emphasis" },
+    { "id": "run-agent", "from": "gateway", "to": "agent", "label": "runLeoAgent", "variant": "emphasis" },
+    { "id": "model-call", "from": "agent", "to": "providers", "label": "Responses API", "variant": "emphasis" },
+    { "id": "gateway-lock", "from": "gateway", "to": "redis", "label": "session lock", "fromSide": "bottom", "toSide": "top", "labelAt": [335, 370] },
+    { "id": "gateway-store", "from": "gateway", "to": "agent-db", "label": "inbox / outbox", "fromSide": "bottom", "toSide": "top" },
+    { "id": "agent-memory", "from": "agent", "to": "agent-db", "label": "memory · reports", "fromSide": "bottom", "toSide": "top" },
+    { "id": "crawler-source", "from": "crawler-db", "to": "worker", "label": "直播快照", "variant": "dashed" },
+    { "id": "worker-store", "from": "worker", "to": "agent-db", "label": "物化报告", "variant": "dashed" },
+    { "id": "publish-html", "from": "worker", "to": "tos", "label": "发布 HTML", "variant": "dashed", "fromSide": "bottom", "toSide": "top" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Chat", "items": ["HTTP 受理、Agent 生成、回复送达是三个独立状态", "Gateway 通过 inbox/outbox 与 session lock 保证可靠处理"] },
+    { "dot": "emerald", "title": "报告", "items": ["Worker 确定性编排 Live Recap 与 Fan Radar", "Chat 与客户端读取已持久化报告，不在请求时临时生成"] },
+    { "dot": "violet", "title": "证据边界", "items": ["代码快照：origin/main @ 1de8b57", "节点源码已按固定 revision 校验；实际 ECS 部署 SHA 不在本图声明范围内"] }
+  ]
+}

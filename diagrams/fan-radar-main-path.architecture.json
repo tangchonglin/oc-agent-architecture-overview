@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Fan Radar 主链路",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Lighthunter-PTE-ltd/loa_agent_lite",
+      "revision": "1de8b57f818483a4d8bb5d8dc9e1e0ec8bd0b5be"
+    },
+    "views": [
+      { "id": "materialize", "label": "直播后物化", "focus": ["materializer", "crawler-source", "load-data", "rule-engine", "report-store"], "note": "检测已结束直播，加载当天事实并通过确定性规则形成粉丝分层与候选名单。" },
+      { "id": "recommend", "label": "商业建议", "focus": ["rule-engine", "product-catalog", "message-agent", "report-store"], "note": "固定 MCP 产品目录与已排序候选共同约束模型生成推荐文案。" },
+      { "id": "consume", "label": "客户端与 Chat 读取", "focus": ["report-store", "client-api", "chat-tool"], "note": "客户端 API 与 get_fan_radar Tool 读取同一份持久化报告。" }
+    ]
+  },
+  "components": [
+    { "id": "materializer", "type": "backend", "label": "Fan Radar Materializer", "sublabel": "completed-stream checkpoint", "pos": [30, 260], "size": [195, 66], "sources": [{ "path": "apps/worker/src/jobs/fan-radar-materializer.ts", "line": 54, "label": "Materializer" }, { "path": "apps/worker/src/jobs/fan-radar-materializer.ts", "line": 86, "label": "Materializer run" }] },
+    { "id": "crawler-source", "type": "database", "label": "Crawler Repository", "sublabel": "fans · gifts · comments · follows", "pos": [250, 260], "size": [185, 66], "sources": [{ "path": "packages/infra/src/live-recap/repository.ts", "label": "Fan Radar source" }, { "path": "apps/worker/src/jobs/fan-radar-materializer.ts", "line": 112, "label": "Completed candidates" }] },
+    { "id": "load-data", "type": "backend", "label": "Load Data + Existing", "sublabel": "identity and date checks", "pos": [470, 260], "size": [175, 66], "sources": [{ "path": "apps/worker/src/workflows/fan-radar.workflow.ts", "line": 162, "label": "Load data step" }] },
+    { "id": "rule-engine", "type": "backend", "label": "Deterministic Rule Engine", "sublabel": "segment · rank · shortlist", "pos": [680, 260], "size": [190, 66], "sources": [{ "path": "apps/worker/src/workflows/fan-radar.workflow.ts", "line": 198, "label": "Build document step" }, { "path": "packages/domain/src/live-recap/fan-radar.ts", "line": 269, "label": "Default rules" }, { "path": "packages/domain/src/live-recap/fan-radar.ts", "line": 318, "label": "Build document" }] },
+    { "id": "product-catalog", "type": "external", "label": "Creator Product Catalog", "sublabel": "fixed LOA MCP reader", "pos": [680, 470], "size": [185, 66], "sources": [{ "path": "apps/worker/src/workflows/fan-radar.workflow.ts", "line": 225, "label": "Load products step" }] },
+    { "id": "message-agent", "type": "backend", "label": "Recommendation Generator", "sublabel": "candidate + product messages", "pos": [910, 365], "size": [190, 66], "sources": [{ "path": "apps/worker/src/workflows/fan-radar.workflow.ts", "line": 243, "label": "Generate messages step" }, { "path": "packages/agent-runtime/src/agents/fan-radar-recommendation.ts", "label": "Recommendation agent" }] },
+    { "id": "report-store", "type": "database", "label": "Fan Radar Report Store", "sublabel": "canonical daily report", "pos": [1140, 365], "size": [185, 66], "sources": [{ "path": "apps/worker/src/workflows/fan-radar.workflow.ts", "line": 269, "label": "Persist report step" }, { "path": "packages/infra/src/live-recap/fan-radar-store.ts", "label": "Report store" }] },
+    { "id": "client-api", "type": "frontend", "label": "Fan Radar Client API", "sublabel": "current · history · interactions", "pos": [920, 570], "size": [180, 66], "sources": [{ "path": "apps/realtime-gateway/src/routes/fan-radar-client.ts", "line": 100, "label": "Client route" }] },
+    { "id": "chat-tool", "type": "backend", "label": "get_fan_radar Tool", "sublabel": "Chat reads persisted report", "pos": [1140, 570], "size": [180, 66], "sources": [{ "path": "packages/agent-runtime/src/tools/fan-radar.tools.ts", "line": 23, "label": "Chat tool" }] }
+  ],
+  "connections": [
+    { "id": "detect-completed", "from": "materializer", "to": "crawler-source", "label": "completed", "variant": "emphasis", "labelAt": [238, 340] },
+    { "id": "load-facts", "from": "crawler-source", "to": "load-data", "label": "load facts", "variant": "emphasis", "labelAt": [453, 256] },
+    { "id": "build-document", "from": "load-data", "to": "rule-engine", "label": "rank + shortlist", "variant": "emphasis", "labelAt": [663, 340] },
+    { "id": "load-products", "from": "rule-engine", "to": "product-catalog", "label": "published products", "fromSide": "bottom", "toSide": "top" },
+    { "id": "generate-recommendations", "from": "rule-engine", "to": "message-agent", "label": "candidates", "variant": "emphasis", "labelAt": [890, 256] },
+    { "id": "product-context", "from": "product-catalog", "to": "message-agent", "label": "product context" },
+    { "id": "upsert-report", "from": "message-agent", "to": "report-store", "label": "validate + upsert", "variant": "emphasis", "labelAt": [1120, 445] },
+    { "id": "serve-client", "from": "report-store", "to": "client-api", "label": "read report", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelAt": [1080, 520] },
+    { "id": "serve-chat", "from": "report-store", "to": "chat-tool", "label": "read latest", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelAt": [1275, 530] }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "规则来源", "items": ["分层、优先级、触发条件、fallback 与 shortlist 由 domain 代码确定", "Workflow 未传 rules override，因此当前调用使用 DEFAULT_RULES"] },
+    { "dot": "emerald", "title": "模型边界", "items": ["模型不决定粉丝是否入选或如何排序", "模型只基于确定性候选与已发布产品生成对粉丝可执行的推荐文案"] },
+    { "dot": "violet", "title": "统一消费面", "items": ["客户端与 Chat Tool 读取同一规范报告", "用户 skip、handled 等交互由 Client API 单独记录，不改写规则来源"] }
+  ]
+}

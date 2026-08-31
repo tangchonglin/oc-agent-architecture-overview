@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Chat 主链路",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Lighthunter-PTE-ltd/loa_agent_lite",
+      "revision": "1de8b57f818483a4d8bb5d8dc9e1e0ec8bd0b5be"
+    },
+    "views": [
+      { "id": "accept", "label": "异步受理", "focus": ["inbound-service", "receive-route", "processor"], "note": "202 表示消息已进入可靠 inbox，不表示 Agent 已回答。" },
+      { "id": "agent-turn", "label": "Agent Turn", "focus": ["processor", "session-lock", "chat-handler", "leo-agent", "tools-memory", "model"], "note": "同一用户会话串行运行，Agent 在受控上下文中调用模型和只读 Tool。" },
+      { "id": "delivery", "label": "可靠回传", "focus": ["chat-handler", "outbox", "outbound-service"], "note": "生成结果先写 outbox，再由独立出站处理确认送达。" }
+    ]
+  },
+  "components": [
+    { "id": "inbound-service", "type": "external", "label": "OC Message Service", "sublabel": "用户文本 / 图片", "pos": [30, 250], "size": [160, 66] },
+    { "id": "receive-route", "type": "backend", "label": "Gateway Ingress + Inbox", "sublabel": "校验 · 幂等 · persist · 202", "pos": [260, 250], "size": [190, 66], "sources": [{ "path": "apps/realtime-gateway/src/routes/internal-im.ts", "line": 26, "label": "Receive response" }, { "path": "apps/realtime-gateway/src/routes/internal-im.ts", "line": 111, "label": "Inbound validation" }, { "path": "packages/infra/src/im/repository.ts", "label": "Inbox repository" }] },
+    { "id": "processor", "type": "backend", "label": "Inbound Processor", "sublabel": "claim · lease · retry", "pos": [500, 250], "size": [165, 66], "sources": [{ "path": "apps/realtime-gateway/src/im/processor.ts", "line": 130, "label": "processOneInbound" }] },
+    { "id": "chat-handler", "type": "backend", "label": "ImChatHandler", "sublabel": "prompt context · safety", "pos": [720, 250], "size": [165, 66], "sources": [{ "path": "apps/realtime-gateway/src/chat/handler.ts", "line": 109, "label": "Handler" }, { "path": "apps/realtime-gateway/src/chat/handler.ts", "line": 134, "label": "handleImTurn" }] },
+    { "id": "leo-agent", "type": "backend", "label": "OC Agent", "sublabel": "Mastra · maxSteps 6", "pos": [940, 250], "size": [160, 66], "sources": [{ "path": "packages/agent-runtime/src/agents/router.agent.ts", "line": 121, "label": "createLeoAgent" }, { "path": "packages/agent-runtime/src/agents/router.agent.ts", "line": 155, "label": "runLeoAgent" }] },
+    { "id": "session-lock", "type": "database", "label": "Redis Session Lock", "sublabel": "hostGuid + sessionId", "pos": [720, 450], "size": [175, 66], "sources": [{ "path": "packages/infra/src/chat/session-lock.ts", "label": "Distributed lock" }] },
+    { "id": "tools-memory", "type": "database", "label": "Tools + Memory", "sublabel": "Profile · Recap · Fan Radar", "pos": [940, 450], "size": [175, 66], "sources": [{ "path": "packages/agent-runtime/src/agents/router.agent.ts", "line": 44, "label": "Tool registry" }, { "path": "packages/agent-runtime/src/memory/mastra-memory.ts", "label": "Thread memory" }] },
+    { "id": "model", "type": "external", "label": "Model Provider", "sublabel": "primary + fallback", "pos": [1160, 250], "size": [185, 66], "sources": [{ "path": "packages/agent-runtime/src/agents/model-config.ts", "line": 84, "label": "Model routing" }] },
+    { "id": "outbox", "type": "database", "label": "IM Outbox", "sublabel": "pending · retry · sent", "pos": [500, 600], "size": [160, 66], "sources": [{ "path": "packages/infra/src/im/repository.ts", "label": "Outbox repository" }, { "path": "apps/realtime-gateway/src/im/processor.ts", "line": 181, "label": "processOneOutbound" }] },
+    { "id": "outbound-service", "type": "external", "label": "OC Message Service", "sublabel": "Agent 回复送达", "pos": [720, 600], "size": [175, 66], "sources": [{ "path": "packages/infra/src/im/http-client.ts", "label": "Send client" }] }
+  ],
+  "connections": [
+    { "id": "post-message", "from": "inbound-service", "to": "receive-route", "label": "POST IM", "variant": "emphasis" },
+    { "id": "claim-inbox", "from": "receive-route", "to": "processor", "label": "claim + lease", "variant": "emphasis", "labelAt": [475, 330] },
+    { "id": "handle-turn", "from": "processor", "to": "chat-handler", "label": "handle turn", "variant": "emphasis", "labelAt": [693, 246] },
+    { "id": "run-leo", "from": "chat-handler", "to": "leo-agent", "label": "run Agent", "variant": "emphasis" },
+    { "id": "call-model", "from": "leo-agent", "to": "model", "label": "tool loop", "variant": "emphasis" },
+    { "id": "lock-session", "from": "chat-handler", "to": "session-lock", "label": "withLock", "fromSide": "bottom", "toSide": "top" },
+    { "id": "read-context", "from": "leo-agent", "to": "tools-memory", "label": "read context", "fromSide": "bottom", "toSide": "top" },
+    { "id": "queue-reply", "from": "processor", "to": "outbox", "label": "complete → outbox", "variant": "dashed", "fromSide": "bottom", "toSide": "top" },
+    { "id": "deliver-reply", "from": "outbox", "to": "outbound-service", "label": "send + ack", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "状态边界", "items": ["202 ACCEPTED：进入 inbox", "Agent 完成：outbox 已写入", "消息送达：Message Service ack 已持久化"] },
+    { "dot": "emerald", "title": "隔离与连续性", "items": ["session lock 串行化同一用户会话", "thread-scoped Observational Memory 与 Profile、Recap、Fan Radar reader 分离"] },
+    { "dot": "rose", "title": "失败处理", "items": ["inbox/outbox 都使用 lease、heartbeat、retry 和 dead-letter", "用户删除检查在入站与出站处理期间持续生效"] }
+  ]
+}

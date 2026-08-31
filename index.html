@@ -241,6 +241,51 @@
     .fact-value { display: block; margin-top: 5px; font-size: 22px; line-height: 1.15; font-weight: 740; }
     .fact-detail { display: block; margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.45; }
 
+    .archify-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .archify-card {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 230px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--surface);
+      color: inherit;
+      text-decoration: none;
+      box-shadow: var(--shadow);
+      transition: transform .18s ease, border-color .18s ease;
+    }
+    .archify-card:hover { transform: translateY(-2px); border-color: var(--brand); }
+    .archify-card-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .archify-card-index { color: var(--brand); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+    .archify-card-action { color: var(--muted); font-size: 12px; }
+    .archify-card h3 { margin: 24px 0 8px; font-size: 22px; }
+    .archify-card p { margin: 0; color: var(--muted); font-size: 13px; }
+    .archify-card-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: auto; padding-top: 22px; }
+    .archify-card-meta span {
+      padding: 4px 7px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 10px;
+    }
+    .evidence-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 9px 18px;
+      margin-top: 18px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .evidence-strip strong { color: var(--ink); }
+
     .delta-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     .delta-table th, .delta-table td { padding: 13px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
     .delta-table th { color: var(--muted); font-size: 11px; font-weight: 750; text-transform: uppercase; }
@@ -441,7 +486,7 @@
       .hero-node { min-width: 245px; }
       .hero-arrow { min-width: 24px; transform: none; }
       h2 { font-size: 28px; }
-      .two-col, .three-col, .reading-list { grid-template-columns: 1fr; }
+      .two-col, .three-col, .reading-list, .archify-grid { grid-template-columns: 1fr; }
       .flow-step { grid-template-columns: 40px minmax(0, 1fr); }
       .flow-owner { grid-column: 2; }
       .decision { grid-template-columns: 34px minmax(0, 1fr); }
@@ -496,6 +541,7 @@
     <nav class="side-nav" aria-label="章节导航">
       <div class="nav-group">Overview</div>
       <a href="#intro"><span class="nav-index">00</span>当前定位</a>
+      <a href="#archify"><span class="nav-index">NEW</span>交互架构图</a>
       <a href="#delta"><span class="nav-index">01</span>与旧版的差异</a>
       <a href="#architecture"><span class="nav-index">02</span>全景架构</a>
       <a href="#agent"><span class="nav-index">03</span>OC Agent 内部</a>
@@ -514,13 +560,13 @@
     <main>
       <section class="band band-dark hero" id="intro">
         <div class="band-inner">
-          <p class="eyebrow">CURRENT ARCHITECTURE · VERIFIED 2026-08-24</p>
+          <p class="eyebrow">CURRENT ARCHITECTURE · SOURCE-VERIFIED 2026-09-01</p>
           <h1>OC Agent 是创作者 CRM 与变现能力的 AI 应用层</h1>
           <p class="hero-lede">当前主线围绕 Chat、Fan Radar 与 Live Recap 展开。它不是一个 Prompt，也不是单体聊天机器人，而是由 HTTP Gateway、Mastra Agent、后台 Workflow、可靠消息、两套数据边界和运维控制共同组成的生产系统。</p>
           <div class="hero-meta">
-            <span class="status-chip"><span class="status-dot"></span>main <code>d2fcbf5</code></span>
-            <span class="status-chip"><span class="status-dot"></span>prod <code>47405c8</code></span>
-            <span class="status-chip"><span class="status-dot amber"></span>main 比 prod 多 1 个提交</span>
+            <span class="status-chip"><span class="status-dot"></span>origin/main <code>1de8b57</code></span>
+            <span class="status-chip"><span class="status-dot"></span>4 张 Archify 交互图</span>
+            <span class="status-chip"><span class="status-dot"></span>56 个源码引用</span>
             <span class="status-chip"><span class="status-dot amber"></span>ECS 部署 SHA 待现场复核</span>
           </div>
           <div class="hero-map" aria-label="OC Agent 核心链路概览">
@@ -549,26 +595,71 @@
         <div class="band-inner">
           <div class="fact-grid">
             <div class="fact">
-              <span class="fact-label">运行进程</span>
-              <span class="fact-value">2 类</span>
-              <span class="fact-detail">多实例 Gateway + 单实例 Worker</span>
+              <span class="fact-label">本轮架构视图</span>
+              <span class="fact-value">4</span>
+              <span class="fact-detail">高层运行架构 + Chat、Recap、Fan Radar 主链路</span>
             </div>
             <div class="fact">
-              <span class="fact-label">中心 Agent Tools</span>
-              <span class="fact-value">8 + 2</span>
-              <span class="fact-detail">8 个基础工具；Mem0 开启后增加搜索与遗忘</span>
+              <span class="fact-label">源码引用</span>
+              <span class="fact-value">56</span>
+              <span class="fact-detail">绑定仓库路径并按指定 Git revision 验证</span>
             </div>
             <div class="fact">
-              <span class="fact-label">主线实测</span>
-              <span class="fact-value">524 / 0</span>
-              <span class="fact-detail">524 项测试通过，0 失败；69 个测试文件</span>
+              <span class="fact-label">构图质量门</span>
+              <span class="fact-value">9 / 9</span>
+              <span class="fact-detail">四张图均为 showcase pass，0 error / 0 warning</span>
             </div>
             <div class="fact">
-              <span class="fact-label">应用数据表</span>
-              <span class="fact-value">18</span>
-              <span class="fact-detail">业务库命名表；直播源库仍是独立边界</span>
+              <span class="fact-label">桌面视觉检查</span>
+              <span class="fact-value">4 尺寸</span>
+              <span class="fact-detail">1440×900 至 2048×1320，浅色与深色主题</span>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section class="band band-soft" id="archify">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">NEW · SOURCE-BOUND MAPS</p>
+              <h2>从系统全景进入三条产品主链路</h2>
+            </div>
+            <p class="section-summary">每张图都是独立可探索页面，支持缩放、平移、深浅主题和导出；节点上的源码标记可追溯到本轮核验的代码路径。</p>
+          </div>
+          <div class="archify-grid">
+            <a class="archify-card" href="diagrams/oc-agent-runtime.html">
+              <span class="archify-card-top"><span class="archify-card-index">01 · SYSTEM</span><span class="archify-card-action">打开交互图 ↗</span></span>
+              <h3>OC Agent 高层运行架构</h3>
+              <p>入口、Gateway、Agent Runtime、Worker、业务库、直播源库和外部依赖之间的职责与数据边界。</p>
+              <span class="archify-card-meta"><span>12 source refs</span><span>showcase pass</span><span>architecture</span></span>
+            </a>
+            <a class="archify-card" href="diagrams/chat-main-path.html">
+              <span class="archify-card-top"><span class="archify-card-index">02 · CHAT</span><span class="archify-card-action">打开交互图 ↗</span></span>
+              <h3>Chat 主链路</h3>
+              <p>从 HTTP IM 受理、inbox 去重与会话锁，到 Agent 路由、模型 fallback、outbox 投递及 thread memory。</p>
+              <span class="archify-card-meta"><span>15 source refs</span><span>showcase pass</span><span>architecture</span></span>
+            </a>
+            <a class="archify-card" href="diagrams/live-recap-main-path.html">
+              <span class="archify-card-top"><span class="archify-card-index">03 · RECAP</span><span class="archify-card-action">打开交互图 ↗</span></span>
+              <h3>Live Recap 主链路</h3>
+              <p>Worker 调度、历史连续性、直播快照、模型生成、持久化、HTML 发布与通知的后台物化过程。</p>
+              <span class="archify-card-meta"><span>14 source refs</span><span>showcase pass</span><span>architecture</span></span>
+            </a>
+            <a class="archify-card" href="diagrams/fan-radar-main-path.html">
+              <span class="archify-card-top"><span class="archify-card-index">04 · FAN RADAR</span><span class="archify-card-action">打开交互图 ↗</span></span>
+              <h3>Fan Radar 主链路</h3>
+              <p>完成直播检测、确定性排名与 shortlist、产品上下文、推荐文案、报告物化以及客户端与 Chat 读取。</p>
+              <span class="archify-card-meta"><span>15 source refs</span><span>showcase pass</span><span>architecture</span></span>
+            </a>
+          </div>
+          <div class="evidence-strip">
+            <strong>证据快照</strong>
+            <span>仓库：Lighthunter-PTE-ltd/loa_agent_lite</span>
+            <span>revision：<code>1de8b57f818483a4d8bb5d8dc9e1e0ec8bd0b5be</code></span>
+            <span>核验日期：2026-09-01</span>
+          </div>
+          <div class="callout blue"><strong>阅读边界：</strong>以上四张源码绑定图是本轮对当前 <code>origin/main</code> 的事实基线。下方长文保留产品语境和历史差异说明；生产 ECS 的实际部署版本未在本轮重新核验。</div>
         </div>
       </section>
 
@@ -579,7 +670,7 @@
               <p class="section-kicker">01 · CHANGE MAP</p>
               <h2>旧架构页中已经失效的认知</h2>
             </div>
-            <p class="section-summary">这一部分直接回答“为什么原网页看起来对，但不能继续作为当前事实”。右栏以 2026-08-24 的远端主线代码为准。</p>
+            <p class="section-summary">这一部分保留旧页面与 2026-08-24 主线之间的差异背景；当前实现请以上方 2026-09-01 源码绑定图为准。</p>
           </div>
           <table class="delta-table">
             <thead><tr><th>主题</th><th>旧版描述</th><th>当前事实</th><th>影响</th></tr></thead>
@@ -934,12 +1025,12 @@ sequenceDiagram
             <p class="section-summary">发布使用构建产物，不在服务器 <code>git pull</code>。脚本会 drain、校验、备份、保留 `.env`、同步代码、安装依赖、重启并检查健康。</p>
           </div>
           <div class="diagram-wrap">
-            <div class="diagram-toolbar"><span>分支与运行节点</span><span>工作流声明，不代表 8 月 24 日现场健康</span></div>
+            <div class="diagram-toolbar"><span>分支与运行节点</span><span>工作流声明；本轮未复核生产现场</span></div>
             <div class="diagram-scroll">
               <pre class="mermaid">
 flowchart TB
-  MAIN["main<br/>d2fcbf5"]
-  PROD["prod<br/>47405c8"]
+  MAIN["main<br/>branch trigger"]
+  PROD["prod<br/>branch trigger"]
   REL["Release<br/>check + test + smoke + artifact"]
   PRE["Deploy Pre-release<br/>自动"]
   MAN["Deploy Production<br/>手动确认"]
@@ -1011,11 +1102,11 @@ flowchart TB
             <div class="reading-item"><code>.github/workflows/</code><span>测试自动部署与生产手动发布</span></div>
           </div>
           <div class="source-row">
-            <a class="source-link" href="https://github.com/Lighthunter-PTE-ltd/loa_agent_lite/tree/d2fcbf50ea970d6e778a6b8cdab4ec8997f95b81" target="_blank" rel="noreferrer">main snapshot · d2fcbf5 ↗</a>
-            <a class="source-link" href="https://github.com/Lighthunter-PTE-ltd/loa_agent_lite/tree/47405c8" target="_blank" rel="noreferrer">prod branch · 47405c8 ↗</a>
+            <a class="source-link" href="https://github.com/Lighthunter-PTE-ltd/loa_agent_lite/tree/1de8b57f818483a4d8bb5d8dc9e1e0ec8bd0b5be" target="_blank" rel="noreferrer">current main snapshot · 1de8b57 ↗</a>
+            <a class="source-link" href="https://github.com/Lighthunter-PTE-ltd/loa_agent_lite/tree/47405c8" target="_blank" rel="noreferrer">historical prod reference · 47405c8 ↗</a>
             <a class="source-link" href="https://xl-lian.github.io/loa-architecture-overview/" target="_blank" rel="noreferrer">旧版参考页 ↗</a>
           </div>
-          <div class="callout blue"><strong>本次本地核验：</strong><code>bun run check</code> 通过；<code>bun test</code> 为 524 pass / 0 fail / 2570 expectations；<code>bun run smoke:leo-runtime</code> 通过。验证使用 Bun 1.3.14，仓库与 CI 固定 Bun 1.3.13。</div>
+          <div class="callout blue"><strong>2026-08-24 验证记录：</strong><code>bun run check</code> 通过；<code>bun test</code> 为 524 pass / 0 fail / 2570 expectations；<code>bun run smoke:leo-runtime</code> 通过。该记录保留作历史参考，不代表本轮重新执行。</div>
         </div>
       </section>
     </main>
@@ -1024,7 +1115,7 @@ flowchart TB
   <footer>
     <div class="band-inner">
       <span>OC / opencreator Agent Architecture Overview</span>
-      <span>代码快照核验：2026-08-24 · 不含密钥、用户数据或生产配置</span>
+      <span>源码绑定图核验：2026-09-01 · origin/main 1de8b57 · 不含密钥、用户数据或生产配置</span>
     </div>
   </footer>
 
